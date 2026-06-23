@@ -1,0 +1,1005 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Medical Dashboard - Lisbeht Feliz Familia</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Space Grotesk -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+    <!-- FontAwesome for medical icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['Space Grotesk', 'monospace'],
+                    },
+                    colors: {
+                        clinical: {
+                            50: '#f0fdfa',
+                            100: '#ccfbf1',
+                            500: '#14b8a6',
+                            600: '#0d9488',
+                            700: '#0f766e',
+                            900: '#115e59',
+                            dark: '#0f172a'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #e2e8f0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+        }
+        /* Custom scrollbar for small overlay containers */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #14b8a6;
+            border-radius: 3px;
+        }
+        /* Page switching transitions */
+        .page-container {
+            perspective: 1200px;
+        }
+        /* Enabled safe scrolling per page so bottom elements never clip */
+        .medical-page {
+            transition: all 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            top: 0;
+            left: 0;
+            opacity: 0;
+            transform: scale(0.95) translateZ(-50px);
+            pointer-events: none;
+            overflow-y: auto;
+            padding-bottom: 3rem; /* Safe space above footer */
+            scrollbar-width: thin;
+            scrollbar-color: rgba(20, 184, 166, 0.3) transparent;
+        }
+        .medical-page::-webkit-scrollbar {
+            width: 4px;
+        }
+        .medical-page::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        .medical-page::-webkit-scrollbar-thumb {
+            background: rgba(20, 184, 166, 0.4);
+            border-radius: 2px;
+        }
+        .medical-page.active {
+            opacity: 1;
+            transform: scale(1) translateZ(0);
+            pointer-events: auto;
+            z-index: 10;
+        }
+        /* Glow animations */
+        .neon-glow {
+            box-shadow: 0 0 15px rgba(20, 184, 166, 0.4);
+        }
+        .neon-pulse {
+            animation: pulse-glow 2s infinite alternate;
+        }
+        @keyframes pulse-glow {
+            0% { box-shadow: 0 0 5px rgba(20, 184, 166, 0.2); }
+            100% { box-shadow: 0 0 20px rgba(20, 184, 166, 0.6); }
+        }
+        /* Heartbeat line canvas background */
+        #ecg-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            opacity: 0.15;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col justify-between p-3 md:p-6 select-none relative">
+
+    <canvas id="ecg-bg"></canvas>
+
+    <div class="z-10 w-full max-w-6xl mx-auto flex-1 flex flex-col justify-between bg-slate-900/70 backdrop-blur-xl border border-teal-500/20 rounded-2xl overflow-hidden shadow-2xl relative">
+        
+        <!-- HEADER: Brand/Diagnostic bar status -->
+        <header class="border-b border-teal-500/20 px-4 md:px-6 py-3 flex flex-wrap justify-between items-center bg-slate-950/40 gap-4">
+            <div class="flex items-center gap-3">
+                <div class="h-3 w-3 rounded-full bg-teal-500 animate-pulse"></div>
+                <div>
+                    <h1 class="font-mono text-sm tracking-widest text-teal-400 font-bold uppercase">B.I.O.S. MONITOR v26.0</h1>
+                    <p class="text-[10px] text-slate-400 font-mono">PACIENTE: LISBEHT FELIZ FAMILIA // EXP. BD-2026 // CREADO POR: TU AMIGO</p>
+                </div>
+            </div>
+            
+            <!-- Quick diagnostic tags -->
+            <div class="flex items-center gap-4 text-xs font-mono">
+                <div class="hidden md:flex flex-col text-right">
+                    <span class="text-slate-500">ESTADO ANÍMICO</span>
+                    <span class="text-emerald-400 font-bold">100% ESTABLE (CUMPLEAÑOS)</span>
+                </div>
+                <div class="flex items-center bg-slate-950 px-3 py-1.5 rounded-lg border border-teal-500/20">
+                    <i class="fa-solid fa-heart-pulse text-teal-500 mr-2 animate-bounce"></i>
+                    <span id="live-bpm" class="text-teal-400 font-bold font-mono">75 BPM</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- MAIN DYNAMIC PAGES VIEWPORTS -->
+        <main class="flex-1 relative p-4 md:p-6 overflow-hidden page-container">
+
+            <!-- ---------------- PAGE 1: CHECK-IN & BIOMETRICS ---------------- -->
+            <section id="page-0" class="medical-page active flex flex-col justify-between h-full">
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center my-auto">
+                    <div class="lg:col-span-7 space-y-4">
+                        <span class="inline-block bg-teal-500/10 text-teal-400 font-mono px-3 py-1 rounded-full text-xs border border-teal-500/30">
+                            <i class="fa-solid fa-stethoscope mr-1"></i> MODULO DE BIENVENIDA
+                        </span>
+                        <h2 class="text-2xl md:text-5xl font-extrabold text-slate-100 tracking-tight leading-none">
+                            Chequeo de Rutina <br><span class="text-teal-400">Lisbeht Feliz Familia</span>
+                        </h2>
+                        <p class="text-slate-300 text-xs md:text-base leading-relaxed max-w-lg">
+                            Iniciando escaneo general de las últimas 24 horas del ciclo temporal de Lisbeht. Todos los sensores biológicos y de rendimiento académico indican que hoy es un día de máxima prioridad para celebrar. Un regalo especial diseñado exclusivamente por tu amigo.
+                        </p>
+                        <div class="flex flex-wrap gap-3">
+                            <button onclick="changePage(1)" class="bg-teal-500 hover:bg-teal-600 text-slate-950 font-bold px-6 py-3 rounded-xl transition duration-300 flex items-center shadow-lg shadow-teal-500/20 text-sm">
+                                <i class="fa-solid fa-wave-square mr-2"></i> Iniciar Escaneo (Teclado: →)
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="lg:col-span-5 flex justify-center relative">
+                        <!-- Hologram effect representation -->
+                        <div class="relative w-48 h-48 md:w-64 md:h-64 flex items-center justify-center rounded-full bg-slate-950 border-2 border-dashed border-teal-500/40 animate-[spin_40s_linear_infinite]">
+                            <div class="absolute w-36 h-36 md:w-48 md:h-48 rounded-full border border-teal-500/10 bg-teal-500/5 flex items-center justify-center"></div>
+                        </div>
+                        <div class="absolute inset-0 flex flex-col items-center justify-center space-y-1">
+                            <i class="fa-solid fa-user-doctor text-5xl md:text-6xl text-teal-400 drop-shadow-[0_0_10px_rgba(20,184,166,0.5)]"></i>
+                            <span class="text-[10px] font-mono tracking-widest text-slate-400 mt-2">SISTEMA LISTO</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Live stats display -->
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 bg-slate-950/50 p-4 rounded-xl border border-teal-500/10 font-mono text-[11px] md:text-xs mt-4">
+                    <div>
+                        <span class="text-slate-500">PRESION ARTERIAL</span>
+                        <p class="text-teal-400 font-bold text-xs md:text-sm">120/80 mmHg (Óptima)</p>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">SATURACIÓN O₂</span>
+                        <p class="text-teal-400 font-bold text-xs md:text-sm">99% (Excelente)</p>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">CONCENTRACIÓN</span>
+                        <p class="text-teal-400 font-bold text-xs md:text-sm">98% (Modo Estudio)</p>
+                    </div>
+                    <div>
+                        <span class="text-slate-500">HORAS SUEÑO RECIENTE</span>
+                        <p class="text-amber-500 font-bold text-xs md:text-sm">4.5h (Alerta: Estudiante)</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------------- PAGE 2: ANATOMY OF SUCCESS ---------------- -->
+            <section id="page-1" class="medical-page flex flex-col justify-center h-full">
+                <div class="text-center mb-4">
+                    <span class="text-[10px] md:text-xs font-mono text-teal-400 uppercase tracking-widest bg-teal-500/10 px-3 py-1 rounded-full border border-teal-500/20">Análisis Corporal</span>
+                    <h3 class="text-xl md:text-3xl font-bold mt-1 text-slate-100">Anatomía de una Futura Doctora</h3>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center max-w-4xl mx-auto w-full">
+                    <!-- Left features list -->
+                    <div class="md:col-span-4 space-y-3">
+                        <div class="p-3 bg-slate-950/60 rounded-xl border border-teal-500/10 hover:border-teal-400 transition cursor-pointer" onclick="revealAnatomy('card-brain')">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-indigo-500/20 text-indigo-400 p-1.5 rounded-lg text-xs"><i class="fa-solid fa-brain"></i></span>
+                                <h4 class="font-bold text-xs md:text-sm text-slate-200">Cerebro de Netter</h4>
+                            </div>
+                            <p class="text-[10px] md:text-[11px] text-slate-400">Capacidad inmensa para retener diagnósticos, farmacología y el nombre de cada ramificación nerviosa.</p>
+                        </div>
+                        <div class="p-3 bg-slate-950/60 rounded-xl border border-teal-500/10 hover:border-teal-400 transition cursor-pointer" onclick="revealAnatomy('card-heart')">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-red-500/20 text-red-400 p-1.5 rounded-lg text-xs"><i class="fa-solid fa-heart"></i></span>
+                                <h4 class="font-bold text-xs md:text-sm text-slate-200">Empatía Cardíaca</h4>
+                            </div>
+                            <p class="text-[10px] md:text-[11px] text-slate-400">Un corazón de tamaño generoso, indispensable para escuchar de verdad y ser esa gran persona que eres.</p>
+                        </div>
+                    </div>
+
+                    <!-- Interactive Silhouette Column -->
+                    <div class="md:col-span-4 flex flex-col items-center justify-center relative py-2">
+                        <!-- SVG Outline of Medical Staff/Doctor silhouette with pulsing glowing pins -->
+                        <div class="relative w-40 h-56 md:w-48 md:h-64 flex justify-center items-center">
+                            <svg class="w-full h-full text-slate-700/50" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="0.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+                            </svg>
+                            <!-- Ping indicator for Brain -->
+                            <div class="absolute top-[20%] left-[50%] -translate-x-1/2 -translate-y-1/2">
+                                <div class="relative flex h-3 w-3">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-indigo-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-3 w-3 bg-indigo-500 cursor-pointer" onclick="revealAnatomy('card-brain')"></span>
+                                </div>
+                            </div>
+                            <!-- Ping indicator for Heart -->
+                            <div class="absolute top-[38%] left-[45%] -translate-x-1/2 -translate-y-1/2">
+                                <div class="relative flex h-3 w-3">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-3 w-3 bg-red-500 cursor-pointer" onclick="revealAnatomy('card-heart')"></span>
+                                </div>
+                            </div>
+                            <!-- Ping indicator for Hand -->
+                            <div class="absolute top-[55%] left-[30%] -translate-x-1/2 -translate-y-1/2">
+                                <div class="relative flex h-3 w-3">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-3 w-3 bg-amber-500 cursor-pointer" onclick="revealAnatomy('card-resil')"></span>
+                                </div>
+                            </div>
+                            <!-- Ping indicator for Stomach -->
+                            <div class="absolute top-[65%] left-[55%] -translate-x-1/2 -translate-y-1/2">
+                                <div class="relative flex h-3 w-3">
+                                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                                    <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500 cursor-pointer" onclick="revealAnatomy('card-cafe')"></span>
+                                </div>
+                            </div>
+                        </div>
+                        <p class="text-[9px] md:text-[10px] text-slate-500 font-mono mt-2 animate-pulse">TOCA LOS PUNTOS BRILLANTES</p>
+                    </div>
+
+                    <!-- Right features list -->
+                    <div class="md:col-span-4 space-y-3">
+                        <div class="p-3 bg-slate-950/60 rounded-xl border border-teal-500/10 hover:border-teal-400 transition cursor-pointer" onclick="revealAnatomy('card-resil')">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-amber-500/20 text-amber-400 p-1.5 rounded-lg text-xs"><i class="fa-solid fa-hand-holding-heart"></i></span>
+                                <h4 class="font-bold text-xs md:text-sm text-slate-200">Dedicación & Resiliencia</h4>
+                            </div>
+                            <p class="text-[10px] md:text-[11px] text-slate-400">La habilidad única de aguantar desveladas brutales y seguir de pie con excelente actitud.</p>
+                        </div>
+                        <div class="p-3 bg-slate-950/60 rounded-xl border border-teal-500/10 hover:border-teal-400 transition cursor-pointer" onclick="revealAnatomy('card-cafe')">
+                            <div class="flex items-center gap-2 mb-1">
+                                <span class="bg-emerald-500/20 text-emerald-400 p-1.5 rounded-lg text-xs"><i class="fa-solid fa-mug-hot"></i></span>
+                                <h4 class="font-bold text-xs md:text-sm text-slate-200">Receptores de Café</h4>
+                            </div>
+                            <p class="text-[10px] md:text-[11px] text-slate-400">Receptores de cafeína optimizados para metabolizar el café instantáneo a máxima velocidad.</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Custom Anatomical Readout Overlay Box -->
+                <div id="anatomy-readout" class="mt-4 p-3 bg-teal-950/40 border border-teal-500/30 rounded-xl max-w-md mx-auto text-center text-[11px] md:text-xs font-mono text-teal-300">
+                    <i class="fa-solid fa-circle-info mr-1"></i> Selecciona un componente anatómico para analizar.
+                </div>
+            </section>
+
+            <!-- ---------------- PAGE 3: THE BIRTHDAY PRESCRIPTION (Rx) ---------------- -->
+            <section id="page-2" class="medical-page flex flex-col justify-center h-full">
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-6 items-center max-w-4xl mx-auto w-full">
+                    <!-- Left Column: Controls & Dynamic prescription creator -->
+                    <div class="md:col-span-5 space-y-4">
+                        <span class="inline-block bg-rose-500/10 text-rose-400 font-mono px-3 py-1 rounded-full text-xs border border-rose-500/20">
+                            <i class="fa-solid fa-receipt mr-1"></i> RECETARIO DE CUMPLE
+                        </span>
+                        <h3 class="text-xl md:text-3xl font-bold text-slate-100">Personaliza tu Día</h3>
+                        <p class="text-xs text-slate-400 leading-relaxed">
+                            Como médico tratante de tu propio bienestar el día de hoy, selecciona la dosis ideal de felicidad y desconexión que vas a tomar.
+                        </p>
+                        
+                        <!-- Control sliders/inputs for live medicine creation -->
+                        <div class="space-y-3 font-mono text-xs">
+                            <div>
+                                <div class="flex justify-between text-slate-300 mb-1">
+                                    <span>DOSIS DE PASTEL:</span>
+                                    <span id="label-cake" class="text-teal-400 font-bold">2 Rebanadas</span>
+                                </div>
+                                <input type="range" id="input-cake" min="1" max="5" value="2" class="w-full accent-teal-500 bg-slate-800 rounded-lg appearance-none h-2 cursor-pointer" oninput="updatePrescription()">
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-slate-300 mb-1">
+                                    <span>ESTUDIO ACADÉMICO:</span>
+                                    <span id="label-study" class="text-rose-400 font-bold">0 horas (Bloqueado)</span>
+                                </div>
+                                <input type="range" id="input-study" min="0" max="0" value="0" class="w-full accent-teal-500 bg-slate-800 rounded-lg appearance-none h-2 cursor-not-allowed opacity-50" disabled>
+                            </div>
+                            <div>
+                                <div class="flex justify-between text-slate-300 mb-1">
+                                    <span>AMIGOS Y FAMILIA:</span>
+                                    <span id="label-friends" class="text-teal-400 font-bold">Dosis Máxima</span>
+                                </div>
+                                <input type="range" id="input-friends" min="1" max="3" value="3" class="w-full accent-teal-500 bg-slate-800 rounded-lg appearance-none h-2 cursor-pointer" oninput="updatePrescription()">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Right Column: Interactive Rx Form visual (Date updated to 18 de Junio) -->
+                    <div class="md:col-span-7 bg-white text-slate-900 rounded-xl p-4 md:p-5 shadow-2xl relative border-t-8 border-teal-600 flex flex-col justify-between min-h-[320px] md:h-[360px]">
+                        <div>
+                            <div class="flex justify-between items-start border-b border-slate-300 pb-3">
+                                <div>
+                                    <h4 class="font-extrabold text-teal-700 tracking-tight font-mono text-xs md:text-base">CENTRO MÉDICO DESEOS S.A.</h4>
+                                    <p class="text-[9px] text-slate-500 font-mono">DRA. DE CUMPLEAÑOS // DEPARTAMENTO DE AMISTAD</p>
+                                </div>
+                                <span class="font-mono text-2xl md:text-3xl text-teal-600 font-bold italic">Rx</span>
+                            </div>
+                            
+                            <div class="mt-3 space-y-3 font-mono text-[11px] md:text-xs">
+                                <div class="flex justify-between text-[9px] md:text-[10px] text-slate-600">
+                                    <span>PACIENTE: Lisbeht Feliz Familia</span>
+                                    <span class="font-bold text-teal-700">FECHA: 18 de Junio de 2026</span>
+                                </div>
+                                <hr class="border-dashed border-slate-300">
+                                <ul class="space-y-2 text-slate-800 font-semibold list-disc list-inside">
+                                    <li>Consumir un mínimo de <span id="rx-cake" class="text-teal-600 font-bold">2 Rebanadas</span> de pastel de chocolate (u otra sustancia preferida) vía oral cada 4 horas.</li>
+                                    <li>Estudio académico clínico: <span class="text-rose-600 font-bold">0% ESTRICTAMENTE PROHIBIDO</span> durante toda la jornada de cumpleaños.</li>
+                                    <li>Dosis de diversión y celebración con amigos/familiares: <span id="rx-friends" class="text-teal-600 font-bold">Nivel Extremo</span> y obligatorio.</li>
+                                </ul>
+                            </div>
+                        </div>
+
+                        <div class="border-t border-slate-300 pt-3 flex justify-between items-end">
+                            <div class="text-[9px] text-slate-500 font-mono">
+                                <span>No. de Cédula: HBD-777-MD</span>
+                            </div>
+                            <div class="flex flex-col items-center">
+                                <div class="border-b border-slate-400 w-28 text-center text-[10px] italic font-serif text-slate-700">Firma de tu amigo</div>
+                                <span class="text-[8px] text-slate-400 font-mono">Firma autorizada</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------------- PAGE 4: THE MESSAGE / CLINICAL RECORD ---------------- -->
+            <section id="page-3" class="medical-page flex flex-col justify-center h-full">
+                <div class="max-w-3xl mx-auto w-full space-y-6">
+                    <div class="text-center">
+                        <span class="inline-block bg-amber-500/10 text-amber-400 font-mono px-3 py-1 rounded-full text-xs border border-amber-500/20">
+                            <i class="fa-solid fa-folder-open mr-1"></i> HISTORIAL CLÍNICO DE CUMPLEAÑOS
+                        </span>
+                        <h3 class="text-2xl md:text-3xl font-extrabold text-slate-100 mt-2">Diagnóstico: Cumpleañera Increíble</h3>
+                    </div>
+
+                    <!-- Clinical History Style card -->
+                    <div class="bg-slate-950/80 rounded-2xl border border-teal-500/20 p-5 md:p-8 shadow-xl space-y-4 relative overflow-hidden">
+                        <div class="absolute top-0 right-0 p-4 opacity-5">
+                            <i class="fa-solid fa-heart-pulse text-[150px] text-teal-400"></i>
+                        </div>
+
+                        <div class="grid grid-cols-2 md:grid-cols-3 gap-4 text-[10px] md:text-xs font-mono border-b border-slate-800 pb-4">
+                            <div>
+                                <span class="text-slate-500 block">PACIENTE / AMIGA</span>
+                                <span class="text-slate-200 font-bold">Lisbeht Feliz Familia</span>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">ENVIADO POR</span>
+                                <span class="text-teal-400 font-bold">Tu Amigo</span>
+                            </div>
+                            <div class="col-span-2 md:col-span-1">
+                                <span class="text-slate-500 block">VIBRA GENERAL</span>
+                                <span class="text-teal-400 font-bold">Altamente Positiva (10/10)</span>
+                            </div>
+                        </div>
+
+                        <!-- Message -->
+                        <div class="space-y-3 text-slate-300 text-xs md:text-base leading-relaxed">
+                            <p>
+                                Hola Lisbeht, espero que estés teniendo un día excelente. Sé que la carrera de medicina puede ser una maratón de esfuerzo continuo, horas infinitas de estudio, exámenes y desvelos constantes que a veces parecen interminables... pero créeme que todo ese esfuerzo valdrá muchísimo la pena.
+                            </p>
+                            <p>
+                                Aunque todavía no nos conocemos en su totalidad, es muy fácil notar que eres una gran persona, alguien con una dedicación increíble y con toda la madera necesaria para ser una doctora brillante en el futuro.
+                            </p>
+                            <p class="font-bold text-teal-400">
+                                Te deseo un muy feliz cumpleaños. Que este nuevo ciclo venga cargado de muchísima salud, momentos felices para despejar la mente y, sobre todo, te deseo la mejor de las suertes y todo el éxito del mundo en cada materia, guardia y etapa que venga en tu carrera. ¡Sigue adelante, que vas a lograr cosas increíbles!
+                            </p>
+                            <div class="pt-2 text-right font-mono text-[10px] md:text-xs text-slate-500">
+                                — Con aprecio, tu amigo.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------------- PAGE 5: DREAM LAB MIXER (MINI-GAME) ---------------- -->
+            <section id="page-4" class="medical-page flex flex-col justify-center h-full">
+                <div class="text-center mb-4">
+                    <span class="inline-block text-[10px] md:text-xs font-mono text-teal-400 bg-teal-500/10 px-3 py-1 rounded-full border border-teal-500/20">Mini-Lab</span>
+                    <h3 class="text-xl md:text-3xl font-bold mt-1 text-slate-100">Laboratorio de la Médica de Oro</h3>
+                    <p class="text-[11px] text-slate-400 mt-1 max-w-lg mx-auto">
+                        Combina los ingredientes esenciales arrastrándolos o haciendo clic en ellos para forjar tu insignia de graduación médica.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center max-w-4xl mx-auto w-full">
+                    <!-- Beaker selection buttons -->
+                    <div class="md:col-span-4 space-y-2">
+                        <button id="btn-ing-1" onclick="addLabIngredient('Dedicación', '#14b8a6', 'fa-fire-flame-curved')" class="w-full flex items-center justify-between p-2.5 md:p-3 bg-slate-950/60 hover:bg-teal-950/40 border border-teal-500/10 rounded-xl transition duration-300 text-[11px] md:text-xs">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-fire-flame-curved text-teal-400"></i>
+                                <span class="font-mono">1. Dedicación Absoluta</span>
+                            </span>
+                            <span id="status-ing-1" class="text-teal-500 font-bold">+Añadir</span>
+                        </button>
+                        <button id="btn-ing-2" onclick="addLabIngredient('Empatía', '#ec4899', 'fa-heart')" class="w-full flex items-center justify-between p-2.5 md:p-3 bg-slate-950/60 hover:bg-pink-950/40 border border-pink-500/10 rounded-xl transition duration-300 text-[11px] md:text-xs">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-heart text-pink-400"></i>
+                                <span class="font-mono">2. Empatía Humana</span>
+                            </span>
+                            <span id="status-ing-2" class="text-pink-500 font-bold">+Añadir</span>
+                        </button>
+                        <button id="btn-ing-3" onclick="addLabIngredient('Café Cargado', '#8b5cf6', 'fa-mug-hot')" class="w-full flex items-center justify-between p-2.5 md:p-3 bg-slate-950/60 hover:bg-purple-950/40 border border-purple-500/10 rounded-xl transition duration-300 text-[11px] md:text-xs">
+                            <span class="flex items-center gap-2">
+                                <i class="fa-solid fa-mug-hot text-purple-400"></i>
+                                <span class="font-mono">3. Metabolismo Café</span>
+                            </span>
+                            <span id="status-ing-3" class="text-purple-500 font-bold">+Añadir</span>
+                        </button>
+                        <button onclick="resetLab()" class="w-full flex items-center justify-center gap-2 p-2 bg-slate-850 hover:bg-slate-750 text-slate-300 rounded-lg transition duration-200 text-[11px] md:text-xs font-mono">
+                            <i class="fa-solid fa-rotate-left"></i> Limpiar Probeta
+                        </button>
+                    </div>
+
+                    <!-- Beaker visuals container -->
+                    <div class="md:col-span-4 flex flex-col items-center">
+                        <div class="relative w-28 h-40 md:w-36 md:h-48 border-4 border-slate-600 rounded-b-3xl border-t-0 bg-slate-950/80 overflow-hidden flex flex-col justify-end">
+                            <!-- Floating bubbles container -->
+                            <div id="lab-bubbles" class="absolute inset-0 pointer-events-none overflow-hidden z-10"></div>
+                            <!-- Fluid visualizer -->
+                            <div id="lab-fluid" class="w-full h-0 bg-gradient-to-t from-teal-500 to-indigo-500 transition-all duration-500 ease-out flex items-center justify-center text-slate-950 font-extrabold text-[10px] font-mono relative">
+                                <span id="lab-percent" class="hidden z-20 bg-slate-950/70 text-teal-400 px-1.5 py-0.5 rounded border border-teal-500/20">0%</span>
+                            </div>
+                        </div>
+                        <p class="text-[9px] text-slate-500 font-mono mt-3 uppercase tracking-wider">Tubo de Ensayos Clínicos</p>
+                    </div>
+
+                    <!-- Badge Unlock Box -->
+                    <div class="md:col-span-4 bg-slate-950/80 rounded-xl p-4 border border-teal-500/20 text-center flex flex-col items-center justify-center min-h-[180px] md:min-h-[220px]">
+                        <div id="lab-badge-lock">
+                            <i class="fa-solid fa-lock text-3xl md:text-4xl text-slate-600 mb-3"></i>
+                            <h4 class="font-bold text-xs md:text-sm text-slate-300">Insignia Bloqueada</h4>
+                            <p class="text-[10px] md:text-[11px] text-slate-500 mt-1">Suma los tres elementos médicos fundamentales para sintetizar el logro final.</p>
+                        </div>
+                        <div id="lab-badge-unlock" class="hidden animate-bounce">
+                            <div class="w-16 h-16 md:w-20 md:h-20 rounded-full bg-teal-500/10 border border-teal-400 flex items-center justify-center shadow-lg shadow-teal-400/20 mb-3 mx-auto">
+                                <i class="fa-solid fa-user-doctor text-3xl md:text-4xl text-teal-400"></i>
+                            </div>
+                            <h4 class="font-bold text-xs md:text-sm text-teal-300">¡Insignia Desbloqueada!</h4>
+                            <p class="text-[10px] md:text-xs text-emerald-400 font-bold font-mono">DRA. DE ORO CERTIFICADA</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ---------------- PAGE 6: NEUROLOGICAL REFLEX EXAM (GAME) ---------------- -->
+            <section id="page-5" class="medical-page flex flex-col justify-center h-full">
+                <div class="text-center mb-4">
+                    <span class="inline-block text-[10px] md:text-xs font-mono text-teal-400 bg-teal-500/10 px-3 py-1 rounded-full border border-teal-500/20">Test Clínico</span>
+                    <h3 class="text-xl md:text-3xl font-bold mt-1 text-slate-100">Examen de Reflejos Médicos</h3>
+                    <p class="text-[11px] text-slate-400 mt-1 max-w-lg mx-auto">
+                        Pon a prueba tus reflejos neurológicos antes de entrar al quirófano virtual. Toca el nodo que se ilumine lo más rápido posible.
+                    </p>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-12 gap-4 md:gap-6 items-center max-w-4xl mx-auto w-full">
+                    <!-- Left stats column -->
+                    <div class="md:col-span-4 space-y-3 font-mono text-xs">
+                        <div class="bg-slate-950/60 p-3 md:p-4 rounded-xl border border-teal-500/10 flex md:block justify-between items-center">
+                            <span class="text-slate-500 block text-[10px] md:text-[11px]">PUNTUACIÓN REFLEJOS:</span>
+                            <span id="game-score" class="text-xl md:text-2xl font-bold text-teal-400">0</span>
+                        </div>
+                        <div class="bg-slate-950/60 p-3 md:p-4 rounded-xl border border-teal-500/10 flex md:block justify-between items-center">
+                            <span class="text-slate-500 block text-[10px] md:text-[11px]">TIEMPO RESTANTE:</span>
+                            <span id="game-timer" class="text-xl md:text-2xl font-bold text-amber-400">10s</span>
+                        </div>
+                        <button onclick="startGame()" class="w-full bg-teal-500 hover:bg-teal-600 text-slate-950 font-bold py-2.5 md:py-3 rounded-lg transition duration-200 font-sans text-xs md:text-sm">
+                            <i class="fa-solid fa-play mr-1"></i> Iniciar Prueba Neurológica
+                        </button>
+                    </div>
+
+                    <!-- Right visual test grid area -->
+                    <div class="md:col-span-8 bg-slate-950/50 rounded-2xl p-4 border border-slate-800 grid grid-cols-3 gap-2 md:gap-4 min-h-[180px] md:min-h-[220px] items-center relative">
+                        <!-- Playboard overlay when game not started -->
+                        <div id="game-overlay" class="absolute inset-0 bg-slate-950/90 rounded-2xl flex flex-col items-center justify-center text-center p-4 z-20">
+                            <i class="fa-solid fa-face-laugh text-3xl md:text-4xl text-teal-400 mb-2"></i>
+                            <h4 class="font-bold text-slate-200 text-xs md:text-sm">Prueba Neurológica Preventiva</h4>
+                            <p class="text-[10px] md:text-xs text-slate-500 mt-1">Presiona "Iniciar" para poner a prueba tus capacidades cognitivas en tu gran día.</p>
+                        </div>
+
+                        <!-- 9 Grid buttons -->
+                        <div id="grid-0" onclick="hitGrid(0)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-1" onclick="hitGrid(1)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-2" onclick="hitGrid(2)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-3" onclick="hitGrid(3)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-4" onclick="hitGrid(4)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-5" onclick="hitGrid(5)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-6" onclick="hitGrid(6)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-7" onclick="hitGrid(7)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                        <div id="grid-8" onclick="hitGrid(8)" class="h-12 md:h-16 rounded-xl bg-slate-900 border border-slate-800 transition duration-150 cursor-pointer flex items-center justify-center text-lg md:text-xl text-slate-700">🩺</div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- FOOTER: Keyboard HUD and navigational controls -->
+        <footer class="border-t border-teal-500/20 px-4 md:px-6 py-3 bg-slate-950/40 flex flex-col md:flex-row justify-between items-center gap-3">
+            <!-- Visual page dots -->
+            <div class="flex items-center gap-2">
+                <button onclick="changePage(0)" class="page-dot w-2.5 h-2.5 rounded-full bg-teal-500 animate-pulse" title="Página 1"></button>
+                <button onclick="changePage(1)" class="page-dot w-2.5 h-2.5 rounded-full bg-slate-700" title="Página 2"></button>
+                <button onclick="changePage(2)" class="page-dot w-2.5 h-2.5 rounded-full bg-slate-700" title="Página 3"></button>
+                <button onclick="changePage(3)" class="page-dot w-2.5 h-2.5 rounded-full bg-slate-700" title="Página 4"></button>
+                <button onclick="changePage(4)" class="page-dot w-2.5 h-2.5 rounded-full bg-slate-700" title="Página 5"></button>
+                <button onclick="changePage(5)" class="page-dot w-2.5 h-2.5 rounded-full bg-slate-700" title="Página 6"></button>
+            </div>
+
+            <!-- Central HUD information for user guides -->
+            <div class="text-[11px] md:text-xs font-mono text-slate-400 flex items-center gap-3">
+                <span class="hidden sm:inline">NAVEGACIÓN DIRECTA CON TECLADO:</span>
+                <span class="flex items-center gap-1">
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">←</kbd>
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">→</kbd>
+                    <span class="text-[9px] text-slate-500">o</span>
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">A</kbd>
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">D</kbd>
+                </span>
+                <span class="text-slate-600">|</span>
+                <span class="flex items-center gap-1">
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">1</kbd>
+                    <span class="text-slate-500">-</span>
+                    <kbd class="px-1.5 py-0.5 rounded bg-slate-850 border border-slate-700 text-[9px] md:text-[10px] text-slate-300 shadow">6</kbd>
+                </span>
+            </div>
+
+            <!-- Navigation Button Chevrons -->
+            <div class="flex items-center gap-3">
+                <button onclick="prevPage()" class="p-2 rounded-lg bg-slate-850 border border-slate-700 text-slate-400 hover:text-teal-400 hover:border-teal-400/50 transition duration-150">
+                    <i class="fa-solid fa-chevron-left"></i>
+                </button>
+                <span id="hud-page-indicator" class="font-mono text-[11px] md:text-xs text-teal-400 font-bold">PÁG. 1 DE 6</span>
+                <button onclick="nextPage()" class="p-2 rounded-lg bg-slate-850 border border-slate-700 text-slate-400 hover:text-teal-400 hover:border-teal-400/50 transition duration-150">
+                    <i class="fa-solid fa-chevron-right"></i>
+                </button>
+            </div>
+        </footer>
+    </div>
+
+    <!-- AUDIO UTILITY CONTROLLER & SYSTEM LOGIC -->
+    <script>
+        // Setup simple modular synthesized clinical audio beeps
+        let audioCtx = null;
+
+        function playMedicalBeep(frequency = 600, duration = 0.08, type = 'sine') {
+            try {
+                if (!audioCtx) {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (audioCtx.state === 'suspended') {
+                    audioCtx.resume();
+                }
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                osc.type = type;
+                osc.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+                
+                gain.gain.setValueAtTime(0.06, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+
+                osc.start();
+                osc.stop(audioCtx.currentTime + duration);
+            } catch (err) {
+                // Silently swallow Audio errors if blocked by sandbox
+            }
+        }
+
+        // Live Dynamic Heartbeat Animation for background Canvas
+        const canvas = document.getElementById('ecg-bg');
+        const ctx = canvas.getContext('2d');
+        let width = canvas.width = window.innerWidth;
+        let height = canvas.height = window.innerHeight;
+
+        let points = [];
+        let xPos = 0;
+
+        window.addEventListener('resize', () => {
+            width = canvas.width = window.innerWidth;
+            height = canvas.height = window.innerHeight;
+            points = [];
+            xPos = 0;
+        });
+
+        function drawEcg() {
+            ctx.fillStyle = 'rgba(11, 15, 25, 0.05)';
+            ctx.fillRect(0, 0, width, height);
+
+            ctx.strokeStyle = 'rgba(20, 184, 166, 0.25)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            
+            xPos += 3;
+            if (xPos > width) {
+                xPos = 0;
+                ctx.clearRect(0, 0, width, height);
+            }
+
+            let y = height / 2;
+            const cyclePos = xPos % 200;
+
+            if (cyclePos > 40 && cyclePos < 45) {
+                y -= 10;
+            } else if (cyclePos >= 45 && cyclePos < 50) {
+                y = height / 2;
+            } else if (cyclePos >= 60 && cyclePos < 63) {
+                y += 15;
+            } else if (cyclePos >= 63 && cyclePos < 68) {
+                y -= 80;
+                if (cyclePos === 64) {
+                    playMedicalBeep(850, 0.1, 'sine');
+                    document.getElementById('live-bpm').classList.add('scale-110', 'text-emerald-300');
+                    setTimeout(() => {
+                        document.getElementById('live-bpm').classList.remove('scale-110', 'text-emerald-300');
+                    }, 150);
+                }
+            } else if (cyclePos >= 68 && cyclePos < 73) {
+                y += 35;
+            } else if (cyclePos >= 73 && cyclePos < 78) {
+                y = height / 2;
+            } else if (cyclePos >= 90 && cyclePos < 105) {
+                y -= 18;
+            }
+
+            points.push({ x: xPos, y: y });
+            if (points.length > 500) {
+                points.shift();
+            }
+
+            for (let i = 0; i < points.length; i++) {
+                if (i === 0) {
+                    ctx.moveTo(points[i].x, points[i].y);
+                } else {
+                    ctx.lineTo(points[i].x, points[i].y);
+                }
+            }
+            ctx.stroke();
+            requestAnimationFrame(drawEcg);
+        }
+
+        drawEcg();
+
+        // Navigation state setup
+        let activePageIndex = 0;
+        const totalPagesCount = 6;
+        const pages = document.querySelectorAll('.medical-page');
+        const dots = document.querySelectorAll('.page-dot');
+
+        function changePage(index) {
+            if (index < 0 || index >= totalPagesCount) return;
+            
+            playMedicalBeep(440, 0.08, 'triangle');
+
+            pages[activePageIndex].classList.remove('active');
+            dots[activePageIndex].classList.remove('bg-teal-500', 'animate-pulse');
+            dots[activePageIndex].classList.add('bg-slate-700');
+
+            activePageIndex = index;
+
+            pages[activePageIndex].classList.add('active');
+            // Ensure newly active page starts scrolled to the top
+            pages[activePageIndex].scrollTop = 0;
+            
+            dots[activePageIndex].classList.remove('bg-slate-700');
+            dots[activePageIndex].classList.add('bg-teal-500', 'animate-pulse');
+
+            document.getElementById('hud-page-indicator').textContent = `PÁG. ${activePageIndex + 1} DE 6`;
+            
+            const simulatedBpm = 70 + Math.floor(Math.random() * 20);
+            document.getElementById('live-bpm').textContent = `${simulatedBpm} BPM`;
+        }
+
+        function nextPage() {
+            if (activePageIndex < totalPagesCount - 1) {
+                changePage(activePageIndex + 1);
+            }
+        }
+
+        function prevPage() {
+            if (activePageIndex > 0) {
+                changePage(activePageIndex - 1);
+            }
+        }
+
+        // Swipe handler
+        let startTouchX = 0;
+        let endTouchX = 0;
+
+        window.addEventListener('touchstart', (e) => {
+            startTouchX = e.changedTouches[0].screenX;
+        }, false);
+
+        window.addEventListener('touchend', (e) => {
+            endTouchX = e.changedTouches[0].screenX;
+            handleSwipe();
+        }, false);
+
+        function handleSwipe() {
+            const threshold = 60;
+            if (endTouchX < startTouchX - threshold) {
+                nextPage();
+            }
+            if (endTouchX > startTouchX + threshold) {
+                prevPage();
+            }
+        }
+
+        // Key bindings
+        window.addEventListener('keydown', (e) => {
+            if (e.key >= '1' && e.key <= '6') {
+                const targetPageNum = parseInt(e.key) - 1;
+                changePage(targetPageNum);
+            }
+            if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'd' || e.key === ' ') {
+                nextPage();
+            }
+            if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'a') {
+                prevPage();
+            }
+        });
+
+        // PAGE 2: Anatomy Pin Hover Readout logic
+        function revealAnatomy(componentKey) {
+            playMedicalBeep(520, 0.08, 'sine');
+            const readout = document.getElementById('anatomy-readout');
+            
+            switch (componentKey) {
+                case 'card-brain':
+                    readout.innerHTML = `<span class="text-indigo-400 font-bold"><i class="fa-solid fa-brain mr-1"></i> Cerebro Netter:</span> Optimizado para retener desveladas, fórmulas clínicas y anatomía humana compleja.`;
+                    break;
+                case 'card-heart':
+                    readout.innerHTML = `<span class="text-red-400 font-bold"><i class="fa-solid fa-heart mr-1"></i> Corazón Grande:</span> Tu rasgo más fuerte. Escucha activa, empatía y dedicación sincera para ayudar.`;
+                    break;
+                case 'card-resil':
+                    readout.innerHTML = `<span class="text-amber-400 font-bold"><i class="fa-solid fa-hand-holding-heart mr-1"></i> Resiliencia:</span> Capaz de superar los semestres más exigentes con optimismo intacto.`;
+                    break;
+                case 'card-cafe':
+                    readout.innerHTML = `<span class="text-emerald-400 font-bold"><i class="fa-solid fa-mug-hot mr-1"></i> Receptores de Café:</span> Procesador energético metabólico súper avanzado para guardias nocturnas.`;
+                    break;
+            }
+        }
+
+        // PAGE 3: Prescription update live visual feedback
+        function updatePrescription() {
+            playMedicalBeep(330, 0.05, 'triangle');
+            const cakeVal = document.getElementById('input-cake').value;
+            const friendsVal = document.getElementById('input-friends').value;
+
+            document.getElementById('label-cake').textContent = `${cakeVal} Rebanadas`;
+            document.getElementById('rx-cake').textContent = `${cakeVal} Rebanada(s)`;
+
+            let friendsText = 'Moderado';
+            if (friendsVal == 2) friendsText = 'Nivel Alto';
+            if (friendsVal == 3) friendsText = 'Nivel Extremo';
+
+            document.getElementById('label-friends').textContent = friendsText;
+            document.getElementById('rx-friends').textContent = friendsText;
+        }
+
+        let currentIngredients = new Set();
+        function addLabIngredient(name, color, icon) {
+            if (currentIngredients.has(name)) return; // Prevent duplicate additions
+
+            playMedicalBeep(720, 0.12, 'sine');
+            currentIngredients.add(name);
+
+            // Update specific button UI
+            if (name === 'Dedicación') {
+                document.getElementById('status-ing-1').innerHTML = '<i class="fa-solid fa-check mr-1"></i>Añadido';
+                document.getElementById('status-ing-1').className = "text-emerald-400 font-bold";
+                document.getElementById('btn-ing-1').classList.add('border-teal-500/50', 'bg-teal-950/20');
+            } else if (name === 'Empatía') {
+                document.getElementById('status-ing-2').innerHTML = '<i class="fa-solid fa-check mr-1"></i>Añadido';
+                document.getElementById('status-ing-2').className = "text-emerald-400 font-bold";
+                document.getElementById('btn-ing-2').classList.add('border-pink-500/50', 'bg-pink-950/20');
+            } else if (name === 'Café Cargado') {
+                document.getElementById('status-ing-3').innerHTML = '<i class="fa-solid fa-check mr-1"></i>Añadido';
+                document.getElementById('status-ing-3').className = "text-emerald-400 font-bold";
+                document.getElementById('btn-ing-3').classList.add('border-purple-500/50', 'bg-purple-950/20');
+            }
+
+            const fluid = document.getElementById('lab-fluid');
+            const percentLabel = document.getElementById('lab-percent');
+            
+            const totalAdded = currentIngredients.size;
+            const heightPercent = totalAdded * 33.3;
+
+            percentLabel.classList.remove('hidden');
+            fluid.style.height = `${heightPercent}%`;
+            percentLabel.textContent = `${Math.round(heightPercent)}% Mezclado`;
+
+            // Mix colors dynamically based on current ingredients
+            let colors = [];
+            if (currentIngredients.has('Dedicación')) colors.push('#14b8a6');
+            if (currentIngredients.has('Empatía')) colors.push('#ec4899');
+            if (currentIngredients.has('Café Cargado')) colors.push('#8b5cf6');
+            
+            if (colors.length === 1) {
+                fluid.style.background = `linear-gradient(to top, #091d24, ${colors[0]})`;
+            } else if (colors.length === 2) {
+                fluid.style.background = `linear-gradient(to top, ${colors[0]}, ${colors[1]})`;
+            } else if (colors.length === 3) {
+                fluid.style.background = 'linear-gradient(to top, #14b8a6, #ec4899, #8b5cf6)';
+            }
+
+            // Create floating icon/bubble inside beaker
+            createLabBubble(icon, color);
+
+            if (totalAdded === 3) {
+                playMedicalBeep(980, 0.3, 'sine');
+                document.getElementById('lab-badge-lock').classList.add('hidden');
+                document.getElementById('lab-badge-unlock').classList.remove('hidden');
+                
+                // Spawn a cascade of celebration bubbles
+                for (let i = 0; i < 15; i++) {
+                    setTimeout(() => {
+                        const randomIcon = i % 3 === 0 ? 'fa-heart' : (i % 3 === 1 ? 'fa-user-doctor' : 'fa-mug-hot');
+                        const randomColor = colors[i % colors.length];
+                        createLabBubble(randomIcon, randomColor);
+                    }, i * 120);
+                }
+            }
+        }
+
+        function createLabBubble(iconClass, color) {
+            const container = document.getElementById('lab-bubbles');
+            if (!container) return;
+
+            const bubble = document.createElement('div');
+            bubble.className = `absolute text-xs animate-bounce opacity-80 transition-all duration-1000 ease-out z-10`;
+            bubble.style.color = color;
+            bubble.style.left = `${Math.random() * 80 + 10}%`;
+            bubble.style.bottom = `-20px`;
+            bubble.style.transform = `scale(${Math.random() * 0.4 + 0.8})`;
+            bubble.innerHTML = `<i class="fa-solid ${iconClass}"></i>`;
+
+            container.appendChild(bubble);
+
+            // Trigger upward floating motion
+            setTimeout(() => {
+                bubble.style.bottom = `${Math.random() * 60 + 30}%`;
+                bubble.style.opacity = '0';
+            }, 50);
+
+            // Cleanup after animation finished
+            setTimeout(() => {
+                bubble.remove();
+            }, 1800);
+        }
+
+        function resetLab() {
+            playMedicalBeep(250, 0.1, 'sawtooth');
+            currentIngredients.clear();
+            
+            const fluid = document.getElementById('lab-fluid');
+            const percentLabel = document.getElementById('lab-percent');
+            
+            fluid.style.height = '0%';
+            percentLabel.classList.add('hidden');
+            fluid.style.background = 'linear-gradient(to top, #14b8a6, #indigo-500)';
+
+            // Reset buttons to original state
+            document.getElementById('status-ing-1').innerHTML = '+Añadir';
+            document.getElementById('status-ing-1').className = "text-teal-500 font-bold";
+            document.getElementById('btn-ing-1').classList.remove('border-teal-500/50', 'bg-teal-950/20');
+
+            document.getElementById('status-ing-2').innerHTML = '+Añadir';
+            document.getElementById('status-ing-2').className = "text-pink-500 font-bold";
+            document.getElementById('btn-ing-2').classList.remove('border-pink-500/50', 'bg-pink-950/20');
+
+            document.getElementById('status-ing-3').innerHTML = '+Añadir';
+            document.getElementById('status-ing-3').className = "text-purple-500 font-bold";
+            document.getElementById('btn-ing-3').classList.remove('border-purple-500/50', 'bg-purple-950/20');
+
+            document.getElementById('lab-badge-lock').classList.remove('hidden');
+            document.getElementById('lab-badge-unlock').classList.add('hidden');
+            
+            // Wipe out current floating bubbles
+            document.getElementById('lab-bubbles').innerHTML = '';
+        }
+
+        // PAGE 6: Neurological Reflex Mini-Game
+        let gameScore = 0;
+        let gameActive = false;
+        let gameTimerVal = 10;
+        let activeGridIndex = null;
+        let gameInterval = null;
+
+        function startGame() {
+            playMedicalBeep(880, 0.2, 'sine');
+            gameScore = 0;
+            gameTimerVal = 10;
+            gameActive = true;
+            document.getElementById('game-score').textContent = '0';
+            document.getElementById('game-timer').textContent = '10s';
+            document.getElementById('game-overlay').classList.add('hidden');
+
+            highlightRandomGrid();
+            
+            if (gameInterval) clearInterval(gameInterval);
+            
+            gameInterval = setInterval(() => {
+                gameTimerVal--;
+                document.getElementById('game-timer').textContent = `${gameTimerVal}s`;
+                if (gameTimerVal <= 0) {
+                    endGame();
+                }
+            }, 1000);
+        }
+
+        function highlightRandomGrid() {
+            if (activeGridIndex !== null) {
+                const prevGrid = document.getElementById(`grid-${activeGridIndex}`);
+                prevGrid.classList.remove('bg-teal-500', 'text-slate-950', 'border-teal-400', 'neon-glow');
+                prevGrid.classList.add('bg-slate-900', 'border-slate-800', 'text-slate-700');
+            }
+
+            if (!gameActive) return;
+
+            activeGridIndex = Math.floor(Math.random() * 9);
+            const nextGrid = document.getElementById(`grid-${activeGridIndex}`);
+            nextGrid.classList.remove('bg-slate-900', 'border-slate-800', 'text-slate-700');
+            nextGrid.classList.add('bg-teal-500', 'text-slate-950', 'border-teal-400', 'neon-glow');
+        }
+
+        function hitGrid(index) {
+            if (!gameActive) return;
+
+            if (index === activeGridIndex) {
+                playMedicalBeep(650, 0.08, 'sine');
+                gameScore += 10;
+                document.getElementById('game-score').textContent = gameScore;
+                highlightRandomGrid();
+            } else {
+                playMedicalBeep(220, 0.1, 'sawtooth');
+            }
+        }
+
+        function endGame() {
+            gameActive = false;
+            clearInterval(gameInterval);
+            
+            if (activeGridIndex !== null) {
+                const prevGrid = document.getElementById(`grid-${activeGridIndex}`);
+                prevGrid.classList.remove('bg-teal-500', 'text-slate-950', 'border-teal-400', 'neon-glow');
+                prevGrid.classList.add('bg-slate-900', 'border-slate-800', 'text-slate-700');
+            }
+
+            const overlay = document.getElementById('game-overlay');
+            overlay.innerHTML = `
+                <i class="fa-solid fa-award text-3xl text-amber-400 mb-2"></i>
+                <h4 class="font-bold text-slate-200 text-xs">Reflejos Evaluados</h4>
+                <p class="text-[11px] text-teal-400 mt-1 font-mono">PUNTUACIÓN LOGRADA: ${gameScore} PTS</p>
+                <button onclick="startGame()" class="mt-3 bg-teal-500 text-slate-950 text-[10px] font-bold px-3 py-1.5 rounded-lg hover:bg-teal-400 transition">Volver a Intentarlo</button>
+            `;
+            overlay.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>
